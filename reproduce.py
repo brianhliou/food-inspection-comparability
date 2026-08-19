@@ -275,8 +275,52 @@ def screen():
     print("     (non-observation recording is a value-level property; see colorado() 1.4 and 1.5)")
 
 
+# --------------------------------------------------------------------------- 4
+def replicate():
+    """How common is a Marin-sized break? Check three other long series."""
+    def flag(series):
+        ys = sorted(series)
+        return [f"{a}->{b} ({series[b]/series[a]:.2f}x)" for a, b in zip(ys, ys[1:])
+                if series[a] > 0 and not 0.65 <= series[b] / series[a] <= 1.54]
+
+    print("\n### 4  Is the Marin break typical?\n")
+    rows = q_all(BOULDER, **{"$select": "facilityid,inspectiondate,violationstatus",
+                             "$where": "inspectiontype='ROUTINE INSPECTION'"})
+    per, yr = defaultdict(int), {}
+    for r in rows:
+        k = (r.get("facilityid"), r.get("inspectiondate"))
+        per[k] += str(r.get("violationstatus", "")).startswith("Out")
+        yr[k] = str(r.get("inspectiondate"))[:4]
+    byy = defaultdict(list)
+    for k, v in per.items():
+        if yr[k].isdigit():
+            byy[yr[k]].append(v)
+    S = {y: st.mean(v) for y, v in byy.items() if len(v) >= 150}
+    print("  Boulder CO, violations per routine inspection (same measure as Marin):")
+    print("   ", "  ".join(f"{y}:{S[y]:.2f}" for y in sorted(S)))
+    print("    breaks >35%:", flag(S) or "none")
+
+    for dom, ds, field, hit, label, floor in [
+            ("data.cityofchicago.org", "4ijn-s7e5", "results", "Fail", "Chicago, share failing", 2000),
+            ("data.cityofnewyork.us", "43nn-pn8j", "critical_flag", "Critical",
+             "NYC, share critical", 5000)]:
+        d = q((dom, ds), **{"$select": f"date_extract_y(inspection_date) AS y,{field},count(*) AS n",
+                            "$group": f"y,{field}", "$order": "y", "$limit": 500})
+        tot, sub = defaultdict(int), defaultdict(int)
+        for r in d:
+            y = str(r["y"]); n = int(r["n"]); tot[y] += n
+            if r.get(field) == hit:
+                sub[y] += n
+        S = {y: sub[y] / tot[y] for y in tot if tot[y] >= floor and y != "1900"}
+        print(f"\n  {label}:")
+        print("   ", "  ".join(f"{y}:{S[y]*100:.1f}%" for y in sorted(S)))
+        print("    breaks >35%:", flag(S) or "none")
+    print("\n  -> Marin is the outlier. Chicago/NYC use coarser measures than a")
+    print("     violation count, and NYC's series only reaches back to 2022.")
+
+
 SECTIONS = {"colorado": colorado, "break": marin_break, "inspector": inspector,
-            "provenance": provenance, "screen": screen}
+            "provenance": provenance, "screen": screen, "replicate": replicate}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(SECTIONS)

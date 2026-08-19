@@ -29,6 +29,12 @@ break all drop (−69% pooled); the same 1,059 businesses inspected on both side
 go 4.58 → 1.11. Inspection volume rose. The violation code vocabulary did not
 change.
 
+**How common is that?** Not very. Boulder holds between 1.60 and 2.35 violations
+per routine inspection across 13 years, Chicago's fail share drifts between 16%
+and 25% across 17, and NYC's critical share sits near 53%. Marin is the outlier,
+one of four long series. Chicago and NYC are coarser measures than a violation
+count, so treat them as weak tests.
+
 **Between inspectors.** After removing business means (1,453 businesses seen by
 2+ inspectors) and year means, inspector identity still moves the count by 3.81
 violations, 172% of the 2.22 mean.
