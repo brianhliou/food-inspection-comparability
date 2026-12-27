@@ -11,7 +11,7 @@ vals=[4.08,3.73,4.97,5.02,3.63,1.42,1.21,0.74,0.95,0.93,1.01,1.07]
 
 fig=plt.figure(figsize=(W/DPI,H/DPI),dpi=DPI,facecolor=BG)
 fig.text(0.063,0.925,"Marin County Restaurant Inspections",fontsize=34,weight="bold",color=INK,va="top")
-fig.text(0.063,0.852,"violations written down per routine visit",fontsize=21,color=GRAY,va="top")
+fig.text(0.063,0.852,"violations listed per routine visit",fontsize=21,color=GRAY,va="top")
 
 ax=fig.add_axes([0.063,0.375,0.874,0.40]); ax.set_facecolor(BG)
 for s in ax.spines.values(): s.set_visible(False)
@@ -26,9 +26,9 @@ ax.annotate("1.1",xy=(2022.3,2.75),fontsize=34,weight="bold",color=INK,ha="cente
 ax.annotate("a visit from 2019 on",xy=(2022.3,1.95),fontsize=16,color=GRAY,ha="center")
 
 fig.add_artist(plt.Line2D([0.063,0.937],[0.305,0.305],color=RULE,linewidth=2))
-fig.text(0.063,0.258,"S A M E   I N S P E C T O R S ,   S A M E   R E S T A U R A N T S",
+fig.text(0.063,0.258,"T H E   P U B L I C   F I L E   C H A N G E D   I N   2 0 1 8",
          fontsize=15,weight="bold",color=BLUE,va="top")
-fig.text(0.058,0.196,"74% fewer violations",fontsize=64,weight="bold",color=INK,va="top")
+fig.text(0.058,0.196,"74% fewer listed",fontsize=64,weight="bold",color=INK,va="top")
 
 fig.savefig("assets/posts/restaurant-violations-are-bookkeeping/thumbnail.png",dpi=DPI,facecolor=BG)
 print("ok")

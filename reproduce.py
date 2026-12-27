@@ -7,6 +7,7 @@ agencies publish; the doc's figures were taken 2026-08-17/18.
     python3 reproduce.py            # everything
     python3 reproduce.py colorado   # section 1
     python3 reproduce.py break      # sections 2.1, 2.2, 2.2b
+    python3 reproduce.py listing    # section 2.1b, what changed in October 2018
     python3 reproduce.py inspector  # section 2.3
     python3 reproduce.py provenance # section 2.2c
     python3 reproduce.py screen     # section 3
@@ -20,6 +21,13 @@ MARIN   = ("data.marincounty.gov", "73zb-z5me")
 WINDOW  = ("2019-01-01", "2022-10-31")         # where Boulder and Tri-County overlap
 CHAINS  = ["SUBWAY", "STARBUCKS", "CHIPOTLE", "MCDONALD", "TACO BELL",
            "DOMINO", "WENDY", "JIMMY JOHN", "PANDA EXPRESS"]
+MONTGOMERY_ITEMS = [
+    "cold_holding_temperature", "cooking_time_and_temperature", "cooling_time_and_temperature",
+    "food_from_approved_source", "food_protected_from_contamination",
+    "hot_and_cold_running_water_provided", "hot_holding_temperature", "nosmoking_sign_posted",
+    "nutritional_labeling", "proper_hand_washing", "proper_sewage_disposal",
+    "reheating_time_and_temperature", "rodents_and_insects", "toxic_substances_and_pesticides",
+    "trans_fat_ban", "workers_restricted"]
 
 
 def q(source, **params):
@@ -80,6 +88,7 @@ def marin_inspections():
             continue
         d = out.setdefault(iid, {"biz": dq(r.get("business_id")),
                                  "yr": str(r.get("inspection_date"))[:4],
+                                 "day": str(r.get("inspection_date"))[:10],
                                  "who": people.setdefault(dq(r.get("inspector")), len(people)),
                                  "type": dq(r.get("inspection_type")),
                                  "res": dq(r.get("inspection_result")), "v": 0})
@@ -132,11 +141,12 @@ def colorado():
     rows = q_all(BOULDER, **{"$select": "facilityid,inspectiondate,violationstatus,violationcode",
                              "$where": b_where})
     items, evaluated, out = defaultdict(int), defaultdict(int), defaultdict(int)
-    codes = set()
+    codes, status = set(), Counter()
     for r in rows:
         k = (r.get("facilityid"), r.get("inspectiondate"))
         s = str(r.get("violationstatus") or "")
         items[k] += 1
+        status[s] += 1
         evaluated[k] += (s == "In" or s.startswith("Out"))
         out[k] += s.startswith("Out")
         if r.get("violationcode"):
@@ -148,14 +158,22 @@ def colorado():
     print(f"     violations / inspection        {st.mean([out[k] for k in ks]):.2f}")
     print(f"     Out-rate per EVALUATED item    {rate*100:.1f}%   vs Tri-County {st.mean(tv)/56*100:.1f}% if all 56")
     print(f"     distinct Boulder violation codes: {len(codes)}  (same FC01-FC56 instrument)")
+    print(f"     Not Observed {status['Not Observed']/len(rows)*100:.1f}%, "
+          f"Not Applicable {status['Not Applicable']/len(rows)*100:.1f}% of items")
+    ev = st.mean([evaluated[k] for k in ks])
+    print(f"     smallest possible gap {st.mean(tv)/56/rate:.2f}x (Tri-County checked all 56); "
+          f"if it checked {ev:.1f} like Boulder, {st.mean(tv)/ev*100:.0f}% and {st.mean(tv)/ev/rate:.2f}x")
 
     print("\n### 1.5  Montgomery County MD uses the same vocabulary very differently")
-    for col in ["food_from_approved_source", "cold_holding_temperature", "proper_hand_washing"]:
+    shares = []
+    for col in MONTGOMERY_ITEMS:
         d = q(("data.montgomerycountymd.gov", "dkrp-gr48"),
               **{"$select": f"{col},count(*) as n", "$group": col, "$order": "n desc", "$limit": 12})
         tot = sum(int(r["n"]) for r in d)
         no = sum(int(r["n"]) for r in d if r.get(col) == "Not Observed")
-        print(f"     {col:<34} Not Observed = {no/tot*100:.1f}%")
+        shares.append(no / tot * 100)
+        print(f"     {col:<36} Not Observed = {shares[-1]:.1f}%")
+    print(f"     average of {len(shares)} items: {st.mean(shares):.1f}%")
 
 
 # ------------------------------------------------------------------------- 2.1
@@ -173,6 +191,11 @@ def marin_break():
         print(f"     {y:<6}{n:>7}{c['NOVIOL']/n*100:>8.0f}%{c['VIOLFOUND']/n*100:>7.0f}%"
               f"{c['VIOLMINOR']/n*100:>7.0f}%{sum(d['v'] for d in g)/n:>9.2f}"
               f"{(sum(viol)/len(viol) if viol else 0):>17.2f}")
+
+    clear = lambda ys: st.mean([d["res"] == "NOVIOL" for d in R if int(d["yr"]) in ys]) * 100
+    print(f"     no violation found: {clear(range(2014, 2019)):.1f}% through 2018, "
+          f"{clear({2019, 2020, 2022, 2023, 2024, 2025}):.1f}% in 2019-2025 without 2021, "
+          f"{clear({2021}):.1f}% in 2021")
 
     print("\n### 2.2  Is the 2019 break staff turnover, or the department?")
     pre, post = defaultdict(list), defaultdict(list)
@@ -198,12 +221,44 @@ def marin_break():
           f"{st.mean([st.mean(bq_[b]) for b in same]):.2f}")
 
 
+# ------------------------------------------------------------------------ 2.1b
+def listing():
+    """From October 2018 the public file mostly lists one violation per inspection,
+    and the comment sends the reader to the county for the full report."""
+    routine = """inspection_type in ('Routine','"Routine"')"""
+    print("\n### 2.1b  What changed: the public file stopped listing every violation")
+    months = q(MARIN, **{"$select": "date_trunc_ym(inspection_date) as m,count(violation_code) as v,"
+                                    "count(distinct inspection_id) as n",
+                         "$where": f"{routine} and inspection_date between '2018-01-01' and '2020-03-31'",
+                         "$group": "m", "$order": "m"})
+    print("     listed per routine inspection, by month")
+    for r in months:
+        print(f"     {r['m'][:7]}  {int(r['v'])/int(r['n']):.2f}  (n={r['n']})")
+    print("     routine inspections that found a violation")
+    for lo, hi, label in [("2018-01-01", "2018-10-15", "Jan to mid-Oct 2018"),
+                          ("2018-11-01", "2019-10-01", "Nov 2018 to Sep 2019")]:
+        rows = q(MARIN, **{"$select": "inspection_id,count(violation_code) as v,sum(case("
+                                      "inspector_comments like '%inspection report%',1,true,0)) as c",
+                           "$where": f"{routine} and inspection_result != 'NOVIOL' and "
+                                     f"inspection_date >= '{lo}' and inspection_date < '{hi}'",
+                           "$group": "inspection_id", "$limit": 50000})
+        one = sum(int(r["v"]) == 1 for r in rows); note = sum(int(r["c"]) > 0 for r in rows)
+        print(f"     {label:<21} n={len(rows):<5} list exactly one: {one/len(rows)*100:.0f}%   "
+              f"comment points to the report: {note/len(rows)*100:.0f}%")
+
+
 # ------------------------------------------------------------------------- 2.3
 def inspector():
     R = [d for d in marin_inspections().values()
          if d["type"] == "Routine" and d["who"] and d["yr"].isdigit()]
+    inspector_spread(R, "2.3   all years")
+    # After September 2018 the count is partly how many violations the file lists.
+    inspector_spread([d for d in R if d["day"] < "2018-10-01"], "2.3b  before the file changed")
+
+
+def inspector_spread(R, title):
     gm = st.mean([d["v"] for d in R])
-    print(f"\n### 2.3  {len(R)} routine inspections, {len({d['biz'] for d in R})} businesses, "
+    print(f"\n### {title}: {len(R)} routine inspections, {len({d['biz'] for d in R})} businesses, "
           f"{len({d['who'] for d in R})} inspectors, mean {gm:.2f} violations")
 
     bizv, bizw, yv = defaultdict(list), defaultdict(set), defaultdict(list)
@@ -222,7 +277,7 @@ def inspector():
             if label == "raw" or d["biz"] in multi:
                 acc[d["who"]].append(f(d))
         means = [st.mean(v) for v in acc.values() if len(v) >= 100]
-        print(f"     {label:<20} spread {min(means):+.2f} to {max(means):+.2f}  "
+        print(f"     {label:<20} {len(means)} inspectors with 100+, spread {min(means):+.2f} to {max(means):+.2f}  "
               f"range={max(means)-min(means):.2f} = {(max(means)-min(means))/gm*100:.0f}% of mean  "
               f"sd={st.pstdev(means):.2f}")
 
@@ -242,15 +297,17 @@ def provenance():
     years = sorted({yr(r) for r in rows if yr(r).isdigit()})
     print("\n### 2.2c  Does the 2019 break look like a migration?")
     print(f"     {'yr':<6}{'rows':>7}{'name quoted':>14}{'inspector quoted':>18}"
-          f"{'id min':>9}{'id max':>9}{'inspector fill':>16}")
+          f"{'id min':>9}{'id max':>9}{'inspector fill':>16}{'placard':>9}{'description':>13}")
     for y in years:
         g = [r for r in rows if yr(r) == y]
         ids = [int(r["inspection_id"]) for r in g if str(r.get("inspection_id", "")).isdigit()]
         quoted = lambda f: sum(1 for r in g if str(r.get(f, "")).startswith('"')) / len(g) * 100
-        fill = sum(1 for r in g if r.get("inspector") not in (None, "")) / len(g) * 100
+        fill = lambda f: sum(1 for r in g if r.get(f) not in (None, "")) / len(g) * 100
         print(f"     {y:<6}{len(g):>7}{quoted('business_name'):>13.0f}%{quoted('inspector'):>17.0f}%"
-              f"{min(ids):>9}{max(ids):>9}{fill:>15.0f}%")
-    print("     -> ids continuous, schema flat, extract fingerprint changes at 2025 not 2019")
+              f"{min(ids):>9}{max(ids):>9}{fill('inspector'):>15.0f}%"
+              f"{fill('placard'):>8.0f}%{fill('violation_description'):>12.0f}%")
+    print("     -> ids continuous and the extract fingerprint changes at 2025, so no sign of a")
+    print("        migration; violation_description does drop at the break, see listing()")
 
 
 # --------------------------------------------------------------------------- 3
@@ -318,11 +375,11 @@ def replicate():
         print(f"\n  {label}:")
         print("   ", "  ".join(f"{y}:{S[y]*100:.1f}%" for y in sorted(S)))
         print("    breaks >35%:", flag(S) or "none")
-    print("\n  -> Marin is the outlier. Chicago/NYC use coarser measures than a")
+    print("\n  -> Marin is the outlier, because its file changed (2.1b). Chicago/NYC use coarser measures than a")
     print("     violation count, and NYC's series only reaches back to 2022.")
 
 
-SECTIONS = {"colorado": colorado, "break": marin_break, "inspector": inspector,
+SECTIONS = {"colorado": colorado, "break": marin_break, "listing": listing, "inspector": inspector,
             "provenance": provenance, "screen": screen, "replicate": replicate}
 
 if __name__ == "__main__":
