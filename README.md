@@ -78,7 +78,8 @@ for direction and magnitude, not standard errors. Inspector and year are partly
 collinear. The other two findings are raw means under exact controls and don't
 have that problem.
 
-Marin publishes inspector names. This code aggregates them and the post
-anonymizes them, because the finding is about variance rather than individuals.
+Marin publishes inspector names. This code turns each name into a number as it
+loads and prints letters, because the finding is about variance and not about
+individuals.
 
 MIT licensed.

@@ -67,17 +67,20 @@ def tri_violations_per_inspection(where):
 
 
 def marin_inspections():
-    """Collapse Marin's violation-level rows to one record per inspection."""
+    """Collapse Marin's violation-level rows to one record per inspection.
+
+    Marin publishes each inspector's name. The analysis only needs to tell people
+    apart, so a name becomes a number here and goes no further."""
     rows = q_all(MARIN, **{"$select": "inspection_id,business_id,inspection_date,inspector,"
                                       "inspection_type,inspection_result,violation_code"})
-    out = {}
+    out, people = {}, {"": None}
     for r in rows:
         iid = r.get("inspection_id")
         if not iid:
             continue
         d = out.setdefault(iid, {"biz": dq(r.get("business_id")),
                                  "yr": str(r.get("inspection_date"))[:4],
-                                 "who": dq(r.get("inspector")),
+                                 "who": people.setdefault(dq(r.get("inspector")), len(people)),
                                  "type": dq(r.get("inspection_type")),
                                  "res": dq(r.get("inspection_result")), "v": 0})
         if r.get("violation_code"):
@@ -177,9 +180,9 @@ def marin_break():
         (pre if int(d["yr"]) <= 2018 else post)[d["who"]].append(d["v"])
     both = [w for w in pre if w in post and len(pre[w]) >= 40 and len(post[w]) >= 40]
     print(f"     {'inspector':<24}{'pre-2019':>10}{'n':>6}{'2019+':>9}{'n':>6}{'change':>9}")
-    for w in sorted(both, key=lambda w: -st.mean(pre[w])):
+    for label, w in zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", sorted(both, key=lambda w: -st.mean(pre[w]))):
         a, b = st.mean(pre[w]), st.mean(post[w])
-        print(f"     {w:<24}{a:>10.2f}{len(pre[w]):>6}{b:>9.2f}{len(post[w]):>6}{b-a:>+9.2f}")
+        print(f"     {label:<24}{a:>10.2f}{len(pre[w]):>6}{b:>9.2f}{len(post[w]):>6}{b-a:>+9.2f}")
     A = st.mean([st.mean(pre[w]) for w in both]); B = st.mean([st.mean(post[w]) for w in both])
     print(f"     same-inspector pooled {A:.2f} -> {B:.2f}  ({(B-A)/A*100:+.0f}%), "
           f"all same direction: {all(st.mean(post[w]) < st.mean(pre[w]) for w in both)}")
